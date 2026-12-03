@@ -12,6 +12,7 @@ import {
   remapExpandedGroups,
   remapSelection,
   sanitizeSpans,
+  structureExecution,
   shouldFitGraph,
 } from "../lib/execution-graph.ts";
 
@@ -52,6 +53,21 @@ const finding = (id, spanIds) => ({
 function cursorStar(tools) {
   return [span("agent", { type: "agent", name: "cursor", start: 0 }), ...tools];
 }
+
+test("long historical and live runs gain bounded phases without changing source spans", () => {
+  const spans = cursorStar(Array.from({ length: 21 }, (_, index) => span(`t${index}`, {
+    parent: "agent", start: index + 1, attributes: { "nm5.turn_id": index < 11 ? "first" : "second" },
+  })));
+  const structured = structureExecution(spans);
+  const phases = structured.filter((item) => item.attributes["nm5.graph_phase"]);
+  assert.equal(phases.length, 4);
+  assert.ok(phases.every((item) => item.parent_span_id === "agent"));
+  assert.ok(structured.filter((item) => item.type === "tool").every((item) => item.parent_span_id.startsWith("phase:")));
+  assert.equal(spans[1].parent_span_id, "agent");
+  const graph = buildVisibleGraph({ spans, mode: "full" });
+  assert.equal(graph.nodes.length, 26);
+  assert.ok(graph.edges.some((edge) => edge.kind === "parent" && edge.source.startsWith("phase:") && edge.target === "t0"));
+});
 
 test("consecutive Reads under one agent collapse in overview", () => {
   const spans = cursorStar([
@@ -292,9 +308,9 @@ for (const count of [100, 500, 1000]) {
     const overview = buildVisibleGraph({ spans, mode: "overview" });
     const full = buildVisibleGraph({ spans, mode: "full" });
     const elapsed = Date.now() - start;
-    assert.equal(full.nodes.length, count);
+    assert.ok(full.nodes.length >= count);
     assert.ok(overview.nodes.length < count);
-    assert.equal(Object.keys(full.layout.positions).length, count);
+    assert.equal(Object.keys(full.layout.positions).length, full.nodes.length);
     assert.ok(elapsed < 750, `expected <750ms, took ${elapsed}ms`);
   });
 }

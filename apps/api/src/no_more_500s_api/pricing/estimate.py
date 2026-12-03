@@ -52,7 +52,10 @@ def _str_attr(attributes: dict[str, Any], *keys: str) -> str | None:
 
 
 def _usage_generation(span: Span) -> bool:
-    return span.type is SpanType.LLM and bool(span.attributes.get("nm5.generation_id"))
+    return span.type is SpanType.LLM and (
+        bool(span.attributes.get("nm5.generation_id"))
+        or span.attributes.get("nm5.token_status") == "reported"
+    )
 
 
 def _category_cost(tokens: int | None, rate: Decimal | None) -> Decimal | None:
@@ -217,6 +220,9 @@ def estimate_trace_usage(spans: list[Span]) -> dict[str, Any]:
         if span.attributes.get("nm5.token_status") == "reported"
     ]
     estimates = [estimate_generation(span) for span in reported]
+    reasons = sorted({reason for item in estimates for reason in item.reasons})
+    if not reported:
+        reasons.append("usage_not_reported")
     complete = [item for item in estimates if item.status == "complete" and item.amount is not None]
     partial = [item for item in estimates if item.status == "partial" and item.amount is not None]
     covered = complete
@@ -266,6 +272,7 @@ def estimate_trace_usage(spans: list[Span]) -> dict[str, Any]:
     parent_only = any(span.attributes.get("nm5.usage_scope") == "parent_agent" for span in reported)
     return {
         "nm5.estimated_cost_status": full_status,
+        "nm5.estimate_reasons": ",".join(reasons) if full_status != "complete" else None,
         "nm5.estimated_cost_usd": str(full_amount) if full_amount is not None else None,
         "nm5.estimated_subtotal_usd": (
             str(subtotal) if subtotal is not None and full_status != "complete" else None

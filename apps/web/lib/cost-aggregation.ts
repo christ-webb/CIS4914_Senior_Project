@@ -1,5 +1,5 @@
 import { currency, numeric } from "./presentation.ts";
-import type { TraceSummary } from "./types.ts";
+import { isExecutingRun, type TraceSummary } from "./types.ts";
 
 export function compactCost(value: number): string {
   if (value > 0 && value < 0.01) return `$${value.toExponential(1)}`;
@@ -15,7 +15,9 @@ export function ordinaryRuns<T extends TraceSummary>(rows: T[]): T[] {
     if (row.is_fixture === true) continue;
     const key = row.logical_run_id ? `logical:${row.logical_run_id}` : `trace:${row.trace_id}`;
     const prior = unique.get(key);
-    if (!prior || time(row) > time(prior)) unique.set(key, row);
+    // Keep an executing projection visible while providers flush a newer idle
+    // or finalized projection for the same logical session.
+    if (!prior || (isExecutingRun(row) && !isExecutingRun(prior)) || (!isExecutingRun(prior) && time(row) > time(prior)) || (isExecutingRun(row) && isExecutingRun(prior) && time(row) > time(prior))) unique.set(key, row);
   }
   return [...unique.values()];
 }

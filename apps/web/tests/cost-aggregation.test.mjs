@@ -32,3 +32,8 @@ test("explicit source-scoped logical identity chooses the latest snapshot", () =
   assert.equal(sum.total, 1); assert.equal(sum.minimum, 2);
   assert.equal(aggregateEstimatedCost([older, { ...newer, logical_run_id: '["codex","p","conversation"]' }]).total, 2);
 });
+test("executing projection wins over a newer idle projection", () => {
+  const active = { ...base, trace_id: "active", logical_run_id: "same", lifecycle: "running", execution_state: "executing", last_activity_at: "2026-01-01T00:01:00Z" };
+  const idle = { ...base, trace_id: "idle", logical_run_id: "same", lifecycle: "running", execution_state: "idle", last_activity_at: "2026-01-01T00:02:00Z" };
+  assert.equal(ordinaryRuns([active, idle])[0].trace_id, "active");
+});

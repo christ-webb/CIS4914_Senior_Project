@@ -17,6 +17,17 @@ export function TraceMetrics({ trace, onFailure }: { trace: Trace; onFailure?: (
     ["Reported generations", attr("nm5.estimate_total_generations", trace.total_generations)],
   ];
   const source = attr("nm5.pricing_source");
+  const estimateReasons = String(attr("nm5.estimate_reasons") ?? "").split(",").filter(Boolean);
+  const reasonLabels: Record<string, string> = {
+    usage_not_reported: "Token usage was not reported for this run.",
+    incomplete_billable_categories: "Input and output token counts were not both reported.",
+    inconsistent_or_ambiguous_usage: "Reported token counts conflict or cannot be reconciled.",
+    unknown_model_variant: "The model pricing variant was not verified.",
+    unknown_model_pricing: "Published pricing for this model is not in the pricing registry.",
+    unpublished_cache_read_rate: "The cache read rate was not published.",
+    unpublished_cache_write_rate: "The cache write rate was not published.",
+    unpublished_exclusive_cache_write_rate: "The cache write rate was not published.",
+  };
   return <section className="trace-metrics" aria-label="Trace metrics">
     <Disclosure label="Duration" value={formatMs(trace.duration_ms)}><p>Elapsed session observation window, including idle time. This is not the sum of measured operation durations.</p><p>Individual timing provenance is available in the span inspector.</p></Disclosure>
     <Disclosure label="Total tokens" value={measured ? new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(trace.total_tokens) : tokens}>
@@ -26,7 +37,7 @@ export function TraceMetrics({ trace, onFailure }: { trace: Trace; onFailure?: (
       {attr("nm5.context_tokens") != null && <p>Context occupancy: {String(attr("nm5.context_tokens"))}{attr("nm5.context_window_size") != null ? ` / ${attr("nm5.context_window_size")}` : ""}. This is separate from cumulative usage.</p>}
     </Disclosure>
     <Disclosure label="Estimated cost" value={cost.label}>
-      <p>{cost.qualification}</p><dl className="detail-list">{fields.filter(([,v]) => v != null).map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{String(value)}</dd></div>)}
+      <p>{cost.qualification}</p>{cost.kind === "unavailable" && estimateReasons.length > 0 && <p>{estimateReasons.map(reason => reasonLabels[reason] ?? reason.replaceAll("_", " ")).join(" ")}</p>}<dl className="detail-list">{fields.filter(([,v]) => v != null).map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{String(value)}</dd></div>)}
       {["standard", "fast"].map(variant => { const value = numeric(attr(`nm5.scenario_${variant}_usd`, variant === "standard" ? trace.scenario_standard_usd : trace.scenario_fast_usd)); return value === null ? null : <div key={variant}><dt>{variant} scenario</dt><dd>{currency(value)}</dd></div>; })}
       <div><dt>Usage coverage</dt><dd>{scope === "parent_agent" ? "Parent agent only" : scope ? String(scope).replaceAll("_", " ") : "As reported"}</dd></div>
       <div><dt>Actual billed cost</dt><dd>{formatBilledCostLabel(trace.total_cost_usd, attr("nm5.cost_status", trace.cost_status) as string)}</dd></div></dl>

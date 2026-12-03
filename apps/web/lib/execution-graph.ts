@@ -81,6 +81,64 @@ export function sanitizeSpans(spans: Span[]): Span[] {
   return unique.slice().sort((a, b) => spanSortKey(a).localeCompare(spanSortKey(b)));
 }
 
+// Older hook integrations recorded every operation directly under the session.
+// Build presentation-only phases from the stored turn identity (or bounded
+// chronological ranges) so the same view works for persisted and live traces.
+export function structureExecution(spans: Span[]): Span[] {
+  const clean = sanitizeSpans(spans);
+  const parents = parentMap(clean);
+  const byId = new Map(clean.map((span) => [span.span_id, span]));
+  const direct = new Map<string, Span[]>();
+  for (const span of clean) {
+    const parent = parents.get(span.span_id);
+    if (!parent || span.type === "agent") continue;
+    const owner = byId.get(parent);
+    if (owner?.type !== "agent") continue;
+    direct.set(parent, [...(direct.get(parent) ?? []), span]);
+  }
+  const additions: Span[] = [];
+  const replacements = new Map<string, string>();
+  for (const [agentId, operations] of direct) {
+    const turnIds = new Set(operations.map((operation) => operation.attributes["nm5.turn_id"] ?? operation.attributes["nm5.generation_id"]).filter((value) => typeof value === "string" && value));
+    if (operations.length < 9 && turnIds.size < 2) continue;
+    const phases: Span[][] = [];
+    const keys: string[] = [];
+    for (const operation of operations) {
+      const raw = operation.attributes["nm5.turn_id"] ?? operation.attributes["nm5.generation_id"];
+      const key = typeof raw === "string" && raw ? raw : "";
+      if (!phases.length || keys[keys.length - 1] !== key || phases[phases.length - 1].length >= 8) {
+        phases.push([]);
+        keys.push(key);
+      }
+      phases[phases.length - 1].push(operation);
+    }
+    let offset = 0;
+    phases.forEach((members, index) => {
+      const id = `phase:${agentId}:${members[0].span_id}`;
+      const first = members[0];
+      additions.push({
+        ...first,
+        span_id: id,
+        parent_span_id: agentId,
+        type: "workflow",
+        name: keys[index] ? `Turn ${index + 1} · ${members.length} operations` : `Steps ${offset + 1}–${offset + members.length}`,
+        duration_ms: 0,
+        status: members.some((item) => item.status === "error") ? "error" : "ok",
+        input: null,
+        output: null,
+        attributes: { "nm5.graph_phase": true, "nm5.graph_phase_basis": keys[index] ? "turn" : "chronological" },
+        token_count: 0,
+        cost_usd: 0,
+      });
+      for (const member of members) replacements.set(member.span_id, id);
+      offset += members.length;
+    });
+  }
+  return sanitizeSpans([...clean.map((span) => replacements.has(span.span_id)
+    ? { ...span, parent_span_id: replacements.get(span.span_id)! }
+    : span), ...additions]);
+}
+
 export function verifiedParentOf(span: Span, ids: Set<string>): string | null {
   const parent = span.parent_span_id;
   if (!parent || parent === span.span_id || !ids.has(parent)) return null;
@@ -324,7 +382,7 @@ export function failureNeighborhood(
   const children = childrenMap(clean, parents);
   const byId = new Map(clean.map((span) => [span.span_id, span]));
   const seeds = new Set<string>();
-  for (const span of clean) if (span.status === "error") seeds.add(span.span_id);
+  for (const span of clean) if (span.status === "error" && !span.attributes["nm5.graph_phase"]) seeds.add(span.span_id);
   const selected = selectedFindingId ? findings.find((finding) => finding.finding_id === selectedFindingId) : null;
   const evidence = selected ? selected.span_ids : findings.flatMap((finding) => finding.span_ids);
   for (const id of evidence) if (byId.has(id)) seeds.add(id);
@@ -333,7 +391,11 @@ export function failureNeighborhood(
   for (const seed of seeds) {
     keep.add(seed);
     for (const ancestor of ancestorIds(seed, parents)) keep.add(ancestor);
-    for (const child of children.get(seed) ?? []) keep.add(child.span_id);
+    if (!byId.get(seed)?.attributes["nm5.graph_phase"]) {
+      for (const child of children.get(seed) ?? []) {
+        if (!child.attributes["nm5.graph_phase"]) keep.add(child.span_id);
+      }
+    }
     const parent = parents.get(seed) ?? null;
     const siblings = children.get(parent) ?? [];
     const index = siblings.findIndex((span) => span.span_id === seed);
@@ -354,7 +416,7 @@ function visibleIdForSpan(spanId: string, collapsed: Map<string, SpanGroup>, col
 
 export function buildVisibleGraph(options: VisibleGraphOptions): VisibleGraph {
   const findings = options.findings ?? [];
-  const clean = sanitizeSpans(options.spans);
+  const clean = structureExecution(options.spans);
   const spanById = new Map(clean.map((span) => [span.span_id, span]));
   const groups = consecutiveToolGroups(clean, findings, options.previousGroups ?? []);
   const expanded = new Set(options.expandedGroupIds ?? []);

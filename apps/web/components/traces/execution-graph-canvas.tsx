@@ -48,7 +48,7 @@ function SpanNodeView({ data, selected }: NodeProps<Node<SpanNodeData, "span">>)
       <Handle type="target" position={Position.Left} />
       <div className="span-node-top">
         <span className="type-pill">{span.type}</span>
-        <span className="muted">{spanTiming(span).label}</span>
+        <span className="muted">{span.attributes["nm5.graph_phase"] ? "Graph phase" : spanTiming(span).label}</span>
       </div>
       <div className="span-node-name" title={span.name}>{span.name}</div>
       <div className="span-node-bar"><i style={{ width: `${Math.max(4, (span.duration_ms / maxDuration) * 100)}%` }} /></div>

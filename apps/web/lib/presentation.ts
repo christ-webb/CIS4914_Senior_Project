@@ -36,6 +36,7 @@ export function costPresentation(record: UsageRecord): CostPresentation {
 }
 export function spanTiming(span: Span): { label: string; explanation: string } {
   const a = span.attributes;
+  if (a["nm5.graph_phase"]) return { label: "Graph phase", explanation: a["nm5.graph_phase_basis"] === "turn" ? "Operations grouped by recorded turn identity." : "Operations grouped in chronological blocks for graph readability; the source did not report a turn identity." };
   const provenance = a["nm5.timing_source"] ?? a["nm5.duration_source"];
   if (provenance === "inferred") return { label: `${formatMs(span.duration_ms)} inferred`, explanation: "Duration inferred from available events; not a precise measured execution duration." };
   if (provenance === "completion_only" || (span.duration_ms === 0 && (span.type === "agent" || a["nm5.span_source"] === "hooks" || a["nm5.usage_event"]))) return { label: "Not reported", explanation: "No measured execution duration is available. A completion-only observation or synthetic parent may contain a zero placeholder; it is not a measured 0 ms operation." };

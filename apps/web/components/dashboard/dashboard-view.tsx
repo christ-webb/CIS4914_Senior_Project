@@ -61,14 +61,14 @@ export function DashboardView() {
   const sessions = sessionOutcomes(traces);
   const turns = turnCompletion(traces);
   const unknownCount = sessions.open + sessions.interrupted + sessions.unknown;
-  const active = online ? traces.filter(isExecutingRun) : [], idle = traces.filter(isIdleOpenRun);
+  const active = traces.filter(isExecutingRun), idle = traces.filter(isIdleOpenRun);
   const completedTurns = recentCompletedTurns(traces);
   const finalized = traces.filter(t => t.ended_at && ["completed", "failed", "cancelled"].includes(t.lifecycle ?? "")).sort((a, b) => Date.parse(b.ended_at!) - Date.parse(a.ended_at!));
   const tokensMeasured = traces.some(isMeasuredTokens);
   const metrics = [
     { label: "Runs", tone: "feature", value: formatCompact(stats.totalRuns), detail: `${sessions.open} open · ${sessions.finalized} finalized · ${sessions.failed} failed · ${sessions.cancelled} cancelled`, exact: <><p>{stats.totalRuns} distinct sessions. {turns.completed} completed agent turns across them.</p><p>Open and unknown sessions are not failures, and a completed turn is not proof that the task succeeded.</p></> },
     { label: "Observed failed runs", tone: "plain", value: `${(stats.errorRate * 100).toFixed(1)}%`, detail: `${stats.errorRuns} failed · ${unknownCount} open/unknown`, exact: <p>{stats.errorRuns} failed / {stats.totalRuns} total runs. Open and unknown outcomes stay in the denominator; this is not a success rate.</p> },
-    { label: "Avg session duration", tone: "surface", value: duration(stats.avgLatencyMs), detail: `p95 ${duration(stats.p95LatencyMs)}`, exact: <p>{stats.avgLatencyMs} ms average; {stats.p95LatencyMs} ms p95. Session elapsed time includes idle periods.</p> },
+    { label: "Avg session duration", tone: "surface", value: duration(stats.avgLatencyMs), detail: "Session elapsed time", exact: <p>{stats.avgLatencyMs} ms average. Session elapsed time includes idle periods.</p> },
     { label: "Tokens", tone: "plain", value: tokensMeasured ? formatCompact(stats.totalTokens) : "Not reported", muted: !tokensMeasured, detail: "Reported usage only", exact: <p>{stats.totalTokens.toLocaleString()} reported tokens. Missing usage is excluded, not measured as zero.</p> },
   ];
   return <>

@@ -74,7 +74,7 @@ export function TraceView({
   }, [expandGroups, findings, graph.groups, selectedFindingId]);
 
   const timeline = useMemo(() => computeTimeline(trace.spans), [trace.spans]);
-  const activeSpan = trace.spans.find((span) => span.span_id === activeId) ?? null;
+  const activeSpan = graph.spanById.get(activeId ?? "") ?? null;
   const activeGroup = graph.groups.find((group) => group.id === activeId) ?? null;
   const turns = turnSummary(trace);
   const turnDetails = Array.isArray(trace.attributes?.["nm5.turns"]) ? (trace.attributes["nm5.turns"] as TurnDetail[]) : [];

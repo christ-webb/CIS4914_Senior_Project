@@ -178,6 +178,24 @@ def test_mixed_model_subtotal_does_not_claim_full_run() -> None:
     assert rolled["nm5.estimate_total_generations"] == 2
 
 
+def test_reported_llm_without_generation_id_is_estimated() -> None:
+    span = _llm(**{
+        "nm5.model_id": "composer-2.5",
+        "nm5.model_variant": "standard",
+        "gen_ai.usage.input_tokens": 100,
+        "gen_ai.usage.output_tokens": 20,
+    })
+    span = span.model_copy(update={"attributes": {key: value for key, value in span.attributes.items() if key != "nm5.generation_id"}})
+    rolled = estimate_trace_usage([span])
+    assert rolled["nm5.estimated_cost_status"] == "complete"
+    assert Decimal(rolled["nm5.estimated_cost_usd"]) > 0
+
+
+def test_unavailable_estimate_records_reason() -> None:
+    rolled = estimate_trace_usage([])
+    assert rolled["nm5.estimate_reasons"] == "usage_not_reported"
+
+
 def test_legacy_sdk_totals_when_status_absent() -> None:
     trace = TraceCreate(
         project_id="p",
